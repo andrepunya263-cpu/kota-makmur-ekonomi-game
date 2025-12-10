@@ -15,6 +15,7 @@
                         secondary: '#22c55e',
                         accent: '#f59e0b',
                         dark: '#1e293b',
+                        danger: '#ef4444',
                     },
                     fontFamily: {
                         inter: ['Inter', 'sans-serif'],
@@ -35,9 +36,177 @@
                 transform: translateY(-5px);
                 box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1);
             }
+            .map-tile {
+                transition: all 0.2s ease;
+            }
+            .map-tile:hover {
+                border-color: #1e40af;
+                transform: scale(1.05);
+            }
+            .avatar-option {
+                transition: all 0.2s ease;
+                cursor: pointer;
+            }
+            .avatar-option:hover {
+                border-color: #1e40af;
+                box-shadow: 0 0 0 2px rgba(30, 64, 175, 0.2);
+            }
+            .avatar-active {
+                border-color: #1e40af;
+                box-shadow: 0 0 0 2px rgba(30, 64, 175, 0.4);
+            }
+            .task-completed {
+                opacity: 0.7;
+                text-decoration: line-through;
+            }
         }
     </style>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // --- Fungsi Dasar ---
+            const menuBtn = document.getElementById('menuBtn');
+            const mobileMenu = document.getElementById('mobileMenu');
+            menuBtn.addEventListener('click', () => mobileMenu.classList.toggle('hidden'));
+
+            // --- Data Gameplay (Simpan di Local Storage agar tidak hilang saat refresh) ---
+            let gameData = JSON.parse(localStorage.getItem('kotaMakmurData')) || {
+                money: 500000,
+                exp: 70,
+                level: 3,
+                population: 1500,
+                economyIndex: 75, // 0-100: semakin tinggi semakin makmur
+                buildings: [
+                    { name: "Pertanian Sederhana", count: 1, incomePerMin: 10000, cost: 150000 },
+                    { name: "Toko Ritel", count: 0, incomePerMin: 25000, cost: 300000 },
+                    { name: "Pabrik Kecil", count: 0, incomePerMin: 50000, cost: 600000 }
+                ],
+                dailyTasks: [
+                    { title: "Bangun 1 bangunan baru", completed: false, reward: 200000, expReward: 15 },
+                    { title: "Naikkan ekonomi kota ke 80", completed: false, reward: 350000, expReward: 25 },
+                    { title: "Dapatkan 1 juta rupiah", completed: false, reward: 500000, expReward: 30 }
+                ]
+            };
+
+            // --- Update Tampilan Data Game ---
+            function updateGameUI() {
+                // Update sumber daya
+                document.getElementById('moneyValue').textContent = gameData.money.toLocaleString('id-ID');
+                document.getElementById('charExp').textContent = `${gameData.exp}%`;
+                document.getElementById('charLevel').textContent = gameData.level;
+                document.getElementById('expBar').style.width = `${gameData.exp}%`;
+                document.getElementById('populationValue').textContent = gameData.population.toLocaleString('id-ID');
+                document.getElementById('economyValue').textContent = gameData.economyIndex;
+
+                // Update daftar bangunan
+                gameData.buildings.forEach((building, index) => {
+                    document.getElementById(`building-${index}-count`).textContent = building.count;
+                    document.getElementById(`building-${index}-income`).textContent = building.incomePerMin.toLocaleString('id-ID');
+                    const buyBtn = document.getElementById(`buy-building-${index}`);
+                    if (gameData.money < building.cost) {
+                        buyBtn.disabled = true;
+                        buyBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                    } else {
+                        buyBtn.disabled = false;
+                        buyBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                    }
+                });
+
+                // Update tugas harian
+                gameData.dailyTasks.forEach((task, index) => {
+                    const taskEl = document.getElementById(`task-${index}`);
+                    if (task.completed) {
+                        taskEl.classList.add('task-completed');
+                        document.getElementById(`claim-task-${index}`).disabled = true;
+                        document.getElementById(`claim-task-${index}`).textContent = "Telah Diklaim";
+                    }
+                });
+
+                // Simpan data ke Local Storage
+                localStorage.setItem('kotaMakmurData', JSON.stringify(gameData));
+            }
+
+            // --- Pendapatan Otomatis Setiap Menit ---
+            function addAutoIncome() {
+                let totalIncome = 0;
+                gameData.buildings.forEach(building => {
+                    totalIncome += building.count * building.incomePerMin;
+                });
+                gameData.money += totalIncome;
+                gameData.economyIndex += (totalIncome / 100000); // Naikkan ekonomi sesuai pendapatan
+                if (gameData.economyIndex > 100) gameData.economyIndex = 100;
+                alert(`Pendapatan otomatis! +${totalIncome.toLocaleString('id-ID')} rupiah`);
+                updateGameUI();
+                checkTasks();
+            }
+
+            // --- Beli Bangunan ---
+            gameData.buildings.forEach((_, index) => {
+                document.getElementById(`buy-building-${index}`).addEventListener('click', function() {
+                    const building = gameData.buildings[index];
+                    if (gameData.money >= building.cost) {
+                        gameData.money -= building.cost;
+                        building.count += 1;
+                        gameData.population += 200; // Tambah penduduk setiap bangun
+                        alert(`Berhasil membeli ${building.name}!`);
+                        updateGameUI();
+                        checkTasks();
+                    }
+                });
+            });
+
+            // --- Klaim Tugas Harian ---
+            gameData.dailyTasks.forEach((_, index) => {
+                document.getElementById(`claim-task-${index}`).addEventListener('click', function() {
+                    const task = gameData.dailyTasks[index];
+                    if (!task.completed) return;
+                    gameData.money += task.reward;
+                    gameData.exp += task.expReward;
+                    levelUpCheck();
+                    alert(`Berhasil klaim! +${task.reward.toLocaleString('id-ID')} rupiah +${task.expReward} exp`);
+                    updateGameUI();
+                });
+            });
+
+            // --- Cek Apakah Tugas Selesai ---
+            function checkTasks() {
+                // Tugas 1: Bangun 1 bangunan baru
+                let totalBuildings = 0;
+                gameData.buildings.forEach(building => totalBuildings += building.count);
+                if (totalBuildings >= 2) gameData.dailyTasks[0].completed = true;
+
+                // Tugas 2: Naikkan ekonomi ke 80
+                if (gameData.economyIndex >= 80) gameData.dailyTasks[1].completed = true;
+
+                // Tugas 3: Dapatkan 1 juta rupiah
+                if (gameData.money >= 1000000) gameData.dailyTasks[2].completed = true;
+            }
+
+            // --- Cek Naik Level ---
+            function levelUpCheck() {
+                while (gameData.exp >= 100) {
+                    gameData.level += 1;
+                    gameData.exp -= 100;
+                    gameData.money += gameData.level * 100000; // Bonus uang saat naik level
+                    alert(`Selamat! Naik ke level ${gameData.level} +${(gameData.level * 100000).toLocaleString('id-ID')} rupiah`);
+                }
+            }
+
+            // --- Ganti Avatar ---
+            const avatarOptions = document.querySelectorAll('.avatar-option');
+            avatarOptions.forEach(option => {
+                option.addEventListener('click', function() {
+                    avatarOptions.forEach(opt => opt.classList.remove('avatar-active'));
+                    this.classList.add('avatar-active');
+                    document.getElementById('mainAvatar').src = this.querySelector('img').src;
+                });
+            });
+
+            // --- Jalankan Fungsi Awal ---
+            updateGameUI();
+            setInterval(addAutoIncome, 60000); // Pendapatan otomatis setiap 60 detik
+        });
+    </script>
 </head>
 <body class="font-inter bg-gray-50 text-dark">
     <nav id="navbar" class="fixed w-full bg-white/90 backdrop-blur-sm shadow-sm z-50 transition-all 0.3s">
@@ -49,8 +218,8 @@
             <div class="hidden md:flex items-center gap-6">
                 <a href="#home" class="font-medium hover:text-primary transition">Beranda</a>
                 <a href="#fitur" class="font-medium hover:text-primary transition">Fitur</a>
+                <a href="#dashboard" class="font-medium hover:text-primary transition">Main Sekarang</a>
                 <a href="#panduan" class="font-medium hover:text-primary transition">Panduan</a>
-                <a href="#komunitas" class="font-medium hover:text-primary transition">Komunitas</a>
                 <a href="#masuk" class="bg-primary text-white px-4 py-2 rounded-lg hover:bg-primary/90 transition">Masuk</a>
                 <a href="#daftar" class="border border-primary text-primary px-4 py-2 rounded-lg hover:bg-primary/5 transition">Daftar</a>
             </div>
@@ -62,8 +231,8 @@
             <div class="container mx-auto px-4 py-3 flex flex-col gap-3">
                 <a href="#home" class="font-medium py-2 hover:text-primary transition">Beranda</a>
                 <a href="#fitur" class="font-medium py-2 hover:text-primary transition">Fitur</a>
+                <a href="#dashboard" class="font-medium py-2 hover:text-primary transition">Main Sekarang</a>
                 <a href="#panduan" class="font-medium py-2 hover:text-primary transition">Panduan</a>
-                <a href="#komunitas" class="font-medium py-2 hover:text-primary transition">Komunitas</a>
                 <div class="flex gap-2 pt-2 border-t border-gray-200">
                     <a href="#masuk" class="bg-primary text-white px-4 py-2 rounded-lg hover:bg-primary/90 transition w-full text-center">Masuk</a>
                     <a href="#daftar" class="border border-primary text-primary px-4 py-2 rounded-lg hover:bg-primary/5 transition w-full text-center">Daftar</a>
@@ -72,6 +241,7 @@
         </div>
     </nav>
 
+    <!-- Halaman Beranda -->
     <section id="home" class="pt-24 pb-16 md:pt-32 md:pb-24 bg-gradient-to-b from-primary/5 to-white">
         <div class="container mx-auto px-4">
             <div class="flex flex-col md:flex-row items-center gap-8 md:gap-16">
@@ -81,11 +251,11 @@
                         <br>Kuaskan <span class="text-secondary">Ekonomi</span>mu!
                     </h2>
                     <p class="mt-4 text-gray-600 text-lg">
-                        Simulasi ekonomi kota yang mendidik dan menyenangkan. Kelola sumber daya, berdagang, dan jadilah raja ekonomi!
+                        Simulasi ekonomi kota yang mendidik dan menyenangkan — beli bangunan, selesaikan tugas, dan jadilah raja ekonomi!
                     </p>
                     <div class="mt-8 flex flex-col sm:flex-row gap-4">
-                        <a href="#daftar" class="bg-primary text-white px-6 py-3 rounded-lg hover:bg-primary/90 transition text-center font-medium">
-                            Mulai Bermain <i class="fas fa-play ml-2"></i>
+                        <a href="#dashboard" class="bg-primary text-white px-6 py-3 rounded-lg hover:bg-primary/90 transition text-center font-medium">
+                            Main Sekarang <i class="fas fa-play ml-2"></i>
                         </a>
                         <a href="#panduan" class="border border-primary text-primary px-6 py-3 rounded-lg hover:bg-primary/5 transition text-center font-medium">
                             Lihat Panduan <i class="fas fa-book ml-2"></i>
@@ -109,6 +279,7 @@
         </div>
     </section>
 
+    <!-- Halaman Fitur -->
     <section id="fitur" class="py-16 md:py-24 bg-white">
         <div class="container mx-auto px-4">
             <div class="text-center mb-12">
@@ -118,94 +289,8 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
                 <div class="bg-white p-6 rounded-xl shadow-md card-hover">
                     <div class="w-14 h-14 bg-primary/10 rounded-lg flex items-center justify-center mb-4">
-                        <i class="fas fa-city text-primary text-2xl"></i>
+                        <i class="fas fa-building text-primary text-2xl"></i>
                     </div>
-                    <h4 class="text-xl font-semibold text-dark">Simulasi Kota Dinamis</h4>
-                    <p class="mt-2 text-gray-600">Ekonomi kota berubah sesuai keputusanmu. Bangun pabrik, toko, atau pertanian dan lihat dampaknya!</p>
-                </div>
-                <div class="bg-white p-6 rounded-xl shadow-md card-hover">
-                    <div class="w-14 h-14 bg-secondary/10 rounded-lg flex items-center justify-center mb-4">
-                        <i class="fas fa-exchange-alt text-secondary text-2xl"></i>
-                    </div>
-                    <h4 class="text-xl font-semibold text-dark">Perdagangan Global</h4>
-                    <p class="mt-2 text-gray-600">Berdagang dengan pemain lain atau kota NPC untuk mendapatkan sumber daya yang kurang.</p>
-                </div>
-                <div class="bg-white p-6 rounded-xl shadow-md card-hover">
-                    <div class="w-14 h-14 bg-accent/10 rounded-lg flex items-center justify-center mb-4">
-                        <i class="fas fa-money-bill-wave text-accent text-2xl"></i>
-                    </div>
-                    <h4 class="text-xl font-semibold text-dark">Investasi & Bisnis</h4>
-                    <p class="mt-2 text-gray-600">Bangun berbagai bisnis dengan risiko dan keuntungan berbeda. Optimalkan pendapatanmu!</p>
-                </div>
-                <div class="bg-white p-6 rounded-xl shadow-md card-hover">
-                    <div class="w-14 h-14 bg-primary/10 rounded-lg flex items-center justify-center mb-4">
-                        <i class="fas fa-gavel text-primary text-2xl"></i>
-                    </div>
-                    <h4 class="text-xl font-semibold text-dark">Kebijakan Pemerintahan</h4>
-                    <p class="mt-2 text-gray-600">Atur pajak, subsidi, dan kebijakan untuk mendorong pertumbuhan kota.</p>
-                </div>
-                <div class="bg-white p-6 rounded-xl shadow-md card-hover">
-                    <div class="w-14 h-14 bg-secondary/10 rounded-lg flex items-center justify-center mb-4">
-                        <i class="fas fa-tasks text-secondary text-2xl"></i>
-                    </div>
-                    <h4 class="text-xl font-semibold text-dark">Tantangan Pendidikan</h4>
-                    <p class="mt-2 text-gray-600">Selesaikan tugas yang mengajarkan prinsip ekonomi seperti penawaran & permintaan.</p>
-                </div>
-                <div class="bg-white p-6 rounded-xl shadow-md card-hover">
-                    <div class="w-14 h-14 bg-accent/10 rounded-lg flex items-center justify-center mb-4">
-                        <i class="fas fa-trophy text-accent text-2xl"></i>
-                    </div>
-                    <h4 class="text-xl font-semibold text-dark">Papan Peringkat</h4>
-                    <p class="mt-2 text-gray-600">Bersaing dengan pemain di seluruh dunia untuk menjadi pemain teratas.</p>
-                </div>
-            </div>
-        </div>
-    </section>
+                    <h4 class="text-xl font-semibold text-dark">Bangun Bang
 
-    <section id="masuk" class="py-16 md:py-24 bg-gray-50">
-        <div class="container mx-auto px-4">
-            <div class="max-w-md mx-auto bg-white p-8 rounded-xl shadow-md">
-                <h3 class="text-2xl font-bold text-center text-dark mb-6">Masuk ke Akun</h3>
-                <form>
-                    <div class="mb-4">
-                        <label for="username" class="block text-gray-700 mb-2">Username</label>
-                        <input type="text" id="username" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent" placeholder="Masukkan username">
-                    </div>
-                    <div class="mb-6">
-                        <label for="password" class="block text-gray-700 mb-2">Kata Sandi</label>
-                        <input type="password" id="password" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent" placeholder="Masukkan kata sandi">
-                        <div class="flex justify-end mt-2">
-                            <a href="#" class="text-sm text-primary hover:underline">Lupa kata sandi?</a>
-                        </div>
-                    </div>
-                    <button type="submit" class="w-full bg-primary text-white px-4 py-3 rounded-lg hover:bg-primary/90 transition font-medium">
-                        Masuk <i class="fas fa-sign-in-alt ml-2"></i>
-                    </button>
-                    <div class="mt-6 text-center">
-                        <p class="text-gray-600">Belum punya akun? <a href="#daftar" class="text-primary font-medium hover:underline">Daftar disini</a></p>
-                    </div>
-                    <div class="mt-6 flex items-center justify-center gap-4">
-                        <button type="button" class="flex items-center gap-2 border border-gray-300 px-4 py-2 rounded-lg hover:bg-gray-50 transition w-full justify-center">
-                            <i class="fab fa-google text-red-500"></i> Masuk dengan Google
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </section>
-
-    <section id="daftar" class="py-16 md:py-24 bg-white">
-        <div class="container mx-auto px-4">
-            <div class="max-w-md mx-auto bg-white p-8 rounded-xl shadow-md">
-                <h3 class="text-2xl font-bold text-center text-dark mb-6">Daftar Akun Baru</h3>
-                <form>
-                    <div class="mb-4">
-                        <label for="reg-username" class="block text-gray-700 mb-2">Username</label>
-                        <input type="text" id="reg-username" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent" placeholder="Buat username">
-                    </div>
-                    <div class="mb-4">
-                        <label for="reg-email" class="block text-gray-700 mb-2">Email</label>
-                        <input type="email" id="reg-email" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent" placeholder="Masukkan email">
-                    </div>
-                    <div class="mb-4">
-                        <label for="reg-password" class="block text-gray-700 mb-2">Kata Sandi
+                    
