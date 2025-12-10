@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kota Makmur - Bangun Ekonomi Mu</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#1e40af',
+                        secondary: '#22c55e',
+                        accent: '#f59e0b',
+                        dark: '#1e293b',
+                        danger: '#ef4444',
+                    },
+                    fontFamily: {
+                        inter: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .text-shadow {
+                text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+            }
+            .card-hover {
+                transition: all 0.3s ease;
+            }
+            .card-hover:hover {
+                transform: translateY(-5px);
+                box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1);
+            }
+            .map-tile {
+                transition: all 0.2s ease;
+            }
+            .map-tile:hover {
+                border-color: #1e40af;
+                transform: scale(1.05);
+            }
+            .avatar-option {
+                transition: all 0.2s ease;
+                cursor: pointer;
+            }
+            .avatar-option:hover {
+                border-color: #1e40af;
+                box-shadow: 0 0 0 2px rgba(30, 64, 175, 0.2);
+            }
+            .avatar-active {
+                border-color: #1e40af;
+                box-shadow: 0 0 0 2px rgba(30, 64, 175, 0.4);
+            }
+            .task-completed {
+                opacity: 0.7;
+                text-decoration: line-through;
+            }
+            .modal-hidden {
+                display: none;
+            }
+            .modal-visible {
+                display: flex;
+            }
+        }
+    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // --- Fungsi Dasar ---
+            const menuBtn = document.getElementById('menuBtn');
+            const mobileMenu = document.getElementById('mobileMenu');
+            menuBtn.addEventListener('click', () => mobileMenu.classList.toggle('hidden'));
+
+            // --- Data Gameplay (Simpan di Local Storage agar tidak hilang saat refresh) ---
+            let gameData = JSON.parse(localStorage.getItem('kotaMakmurData')) || {
+                money: 500000,
+                exp: 70,
+                level: 3,
+                population: 1500,
+                economyIndex: 75, // 0-100: semakin tinggi semakin makmur
+                buildings: [
+                    { 
+                        name: "Pertanian Sederhana", 
+                        count: 1, 
+                        incomePerMin: 10000, 
+                        cost: 150000, 
+                        upgradeCost: 75000, 
+                        economyImpact: 5, 
+                        populationImpact: 200,
+                        desc: "Menghasilkan pangan untuk penduduk dan perdagangan lokal."
+                    },
+                    { 
+                        name: "Toko Ritel", 
+                        count: 0, 
+                        incomePerMin: 25000, 
+                        cost: 300000, 
+                        upgradeCost: 150000, 
+                        economyImpact: 10, 
+                        populationImpact: 300,
+                        desc: "Menjual barang ke penduduk, meningkatkan pendapatan kota."
+                    },
+                    { 
+                        name: "Pabrik Kecil", 
+                        count: 0, 
+                        incomePerMin: 50000, 
+                        cost: 600000, 
+                        upgradeCost: 300000, 
+                        economyImpact: 15, 
+                        populationImpact: 500,
+                        desc: "Memproduksi barang untuk perdagangan luar kota, pendapatan tinggi."
+                    },
+                    { 
+                        name: "Pusat Perdagangan", 
+                        count: 0, 
+                        incomePerMin: 100000, 
+                        cost: 1200000, 
+                        upgradeCost: 600000, 
+                        economyImpact: 25, 
+                        populationImpact: 1000,
+                        desc: "Tempat perdagangan besar, menarik investor dari luar kota."
+                    }
+                ],
+                dailyTasks: [
+                    { title: "Bangun 1 bangunan baru", completed: false, reward: 200000, expReward: 15 },
+                    { title: "Naikkan ekonomi kota ke 80", completed: false, reward: 350000, expReward: 25 },
+                    { title: "Dapatkan 1 juta rupiah", completed: false, reward: 500000, expReward: 30 },
+                    { title: "Perbaiki 1 bangunan", completed: false, reward: 250000, expReward: 20 }
+                ]
+            };
+
+            // --- Modal Bangunan Detail ---
+            const buildingModal = document.getElementById('buildingModal');
+            const closeModal = document.getElementById('closeModal');
+            let selectedBuildingIndex = -1;
+
+            // Buka modal dengan detail bangunan
+            function openBuildingModal(index) {
+                selectedBuildingIndex = index;
+                const building = gameData.buildings[index];
+                document.getElementById('modalBuildingName').textContent = building.name;
+                document.getElementById('modalBuildingDesc').textContent = building.desc;
+                document.getElementById('modalBuildingIncome').textContent = building.incomePerMin.toLocaleString('id-ID');
+                document.getElementById('modalBuildingEconomy').textContent = building.economyImpact;
+                document.getElementById('modalBuildingPopulation').textContent = building.populationImpact;
+                document.getElementById('modalUpgradeCost').textContent = building.upgradeCost.toLocaleString('id-ID');
+
+                // Cek apakah bisa upgrade
+                const upgradeBtn = document.getElementById('modalUpgradeBtn');
+                if (gameData.money < building.upgradeCost || building.count === 0) {
+                    upgradeBtn.disabled = true;
+                    upgradeBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                } else {
+                    upgradeBtn.disabled = false;
+                    upgradeBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                }
+
+                buildingModal.classList.remove('modal-hidden');
+                buildingModal.classList.add('modal-visible');
+            }
+
+            // Tutup modal
+            closeModal.addEventListener('click', function() {
+                buildingModal.classList.remove('modal-visible');
+                buildingModal.classList.add('modal-hidden');
+            });
+
+            // Upgrade bangunan dari modal
+            document.getElementById('modalUpgradeBtn').addEventListener('click', function() {
+                if (selectedBuildingIndex === -1) return;
+                const building = gameData.buildings[selectedBuildingIndex];
+                if (gameData.money >= building.upgradeCost && building.count > 0) {
+                    gameData.money -= building.upgradeCost;
+                    building.incomePerMin *= 1.5; // Naikkan pendapatan 50%
+                    building.economyImpact *= 1.2; // Naikkan dampak ekonomi 20%
+                    alert(`Berhasil memperbaiki ${building.name}! Pendapatan dan dampak ekonomi meningkat!`);
+                    gameData.dailyTasks[3].completed = true; // Tandai tugas perbaiki selesai
+                    updateGameUI();
+                    openBuildingModal(selectedBuildingIndex); // Refresh modal
+                }
+            });
+
+            // --- Update Tampilan Data Game ---
+            function updateGameUI() {
+                // Update sumber daya
+                document.getElementById('moneyValue').textContent = gameData.money.toLocaleString('id-ID');
+                document.getElementById('charExp').textContent = `${gameData.exp}%`;
+                document.getElementById('charLevel').textContent = gameData.level;
+                document.getElementById('expBar').style.width = `${gameData.exp}%`;
+                document.getElementById('populationValue').textContent = gameData.population.toLocaleString('id-ID');
+                document.getElementById('economyValue').textContent = gameData.economyIndex;
+
+                // Update daftar bangunan
+                gameData.buildings.forEach((building, index) => {
+                    document.getElementById(`building-${index}-count`).textContent = building.count;
+                    document.getElementById(`building-${index}-income`).textContent = building.incomePerMin.toLocaleString('id-ID');
+                    const buyBtn = document.getElementById(`buy-building-${index}`);
+                    const detailBtn = document.getElementById(`detail-building-${index}`);
+
+                    // Tombol beli
+                    if (gameData.money < building.cost) {
+                        buyBtn.disabled = true;
+                        buyBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                    } else {
+                        buyBtn.disabled = false;
+                        buyBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                    }
+
+                    // Tombol detail (hanya aktif jika ada minimal 1 bangunan)
+                    if (building.count === 0) {
+                        detailBtn.disabled = true;
+                        detailBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                    } else {
+                        detailBtn.disabled = false;
+                        detailBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                    }
+                });
+
+                // Update tugas harian
+                gameData.dailyTasks.forEach((task, index) => {
+                    const taskEl = document.getElementById(`task-${index}`);
+                    if (task.completed) {
+                        taskEl.classList.add('task-completed');
+                        document.getElementById(`claim-task-${index}`).disabled = true;
+                        document.getElementById(`claim-task-${index}`).textContent = "Telah Diklaim";
+                    }
+                });
+
+                // Simpan data ke Local Storage
+                localStorage.setItem('kotaMakmurData', JSON.stringify(gameData));
+            }
+
+            // --- Pendapatan Otomatis Setiap Menit ---
+            function addAutoIncome() {
+                let totalIncome = 0;
+                gameData.buildings.forEach(building => {
+                    totalIncome += building.count * building.incomePerMin;
+                });
+                gameData.money += totalIncome;
+                gameData.economyIndex += (totalIncome / 100000); // Naikkan ekonomi sesuai pendapatan
+                if (gameData.economyIndex > 100) gameData.economyIndex = 100;
+                alert(`Pendapatan otomatis! +${totalIncome.toLocaleString('id-ID')} rupiah`);
+                updateGameUI();
+                checkTasks();
+            }
+
+            // --- Beli Bangunan ---
+            gameData.buildings.forEach((_, index) => {
+                document.getElementById(`buy-building-${index}`).addEventListener('click', function() {
+                    const building = gameData.buildings[index];
+                    if (gameData.money >= building.cost) {
+                        gameData.money -= building.cost;
+                        building.count += 1;
+                        gameData.population += building.populationImpact;
+                        gameData.economyIndex += building.economyImpact;
+                        if (gameData.economyIndex > 100) gameData.economyIndex = 100;
+                        alert(`Berhasil membeli ${building.name}! Penduduk dan ekonomi kota meningkat!`);
+                        updateGameUI();
+                        checkTasks();
+                    }
+                });
+
+                // Tombol lihat detail bangunan
+                document.getElementById(`detail-building-${index}`).addEventListener('click', function() {
+                    openBuildingModal(index);
+                });
+            });
+
+            // --- Klaim Tugas Harian ---
+            gameData.dailyTasks.forEach((_, index) => {
+                document.getElementById(`claim-task-${index}`).addEventListener('click', function() {
+                    const task = gameData.dailyTasks[index];
+                    if (!task.completed) return;
+                    gameData.money += task.reward;
+                    gameData.exp += task.expReward;
+                    levelUpCheck();
+                    alert(`Berhasil klaim! +${task.reward.toLocaleString('id-ID')} rupiah +${task.expReward} exp`);
+                    updateGameUI();
+                });
+            });
+
+            // --- Cek Apakah Tugas Selesai ---
+            function checkTasks() {
+                // Tugas 1: Bangun 1 bangunan baru
+                let totalBuildings = 0;
+                gameData.buildings.forEach(building => totalBuildings += building.count);
+                if (totalBuildings >= 2) gameData.dailyTasks[0].completed = true;
+
+                // Tugas 2: Naikkan ekonomi ke 80
+                if (gameData.economyIndex >= 80) gameData.dailyTasks[1].completed = true;
+
+                // Tugas 3: Dapatkan 1 juta rupiah
+                if (gameData.money >= 1000000) gameData.dailyTasks[2].completed = true;
+
+                // Tugas 4: Perbaiki 1 bangunan
+                // Sudah ditandai saat upgrade
+            }
+
+            // --- Cek Naik Level ---
+            function levelUpCheck() {
+                while (gameData.exp >= 100) {
+                    gameData.level += 1;
+                    gameData.exp -= 100;
+                    gameData.money += gameData.level * 100000; // Bonus uang saat naik level
+                    alert(`Selamat! Naik ke level ${gameData.level} +${(gameData.level * 100000).toLocaleString('id-ID')} rupiah`);
+                }
+            }
+
+            // --- Ganti Avatar ---
+            const avatarOptions = document.querySelectorAll('.avatar-option');
+            avatarOptions.forEach(option => {
+                option.addEventListener('click', function() {
+                    avatarOptions.forEach(opt => opt.classList.remove('avatar-active'));
+                    this.classList.add('avatar-active');
+                    document.getElementById('mainAvatar').src = this.querySelector('img').src;
+                });
+            });
+
+            // --- Jalankan Fungsi Awal ---
+            updateGameUI();
+            setInterval(addAutoIncome, 60000); // Pendapatan otomatis setiap 60 detik
+        });
+    </script>
+</head>
+<body class="font-inter bg-gray-50 text-dark">
+    <nav id="navbar" class="fixed w-full bg-white/90 backdrop-blur-sm shadow-sm z-50 transition-all 0.3s">
+        <div class="container mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <i class="fas fa-city text-primary text-2xl"></i>
+                <h1 class="text-xl font-bold text-primary">Kota Makmur</h1>
+            </div>
+            <div class="hidden md:flex items-center gap-6">
+                <a href="#home" class="font-medium hover:text-primary transition">Beranda</a>
+                <a href="#fitur" class="font-medium hover:text-primary transition">Fitur</a>
+                <a href="#dashboard" class="font-medium hover:text-primary transition">Main Sekarang</a>
+                <a href="#panduan" class="font-medium hover:text-primary transition">Panduan</a>
+                <a href="#masuk" class="bg-primary text-white px-4 py-2 rounded-lg hover:bg-primary/90 transition">Masuk</a>
+                <a href="#daftar" class="border border-primary text-primary px-4 py-2 rounded-lg hover:bg-primary/5 transition">Daftar</a>
+            </div>
+            <button id="menuBtn" class="md:hidden text-dark text-xl">
+                <i class="fas fa-bars"></i>
+            </button>
+        </div>
+        <div id="mobileMenu" class="md:hidden hidden bg-white shadow-md">
+            <div class="container mx-auto px-4 py-3 flex flex-col gap-3">
+                <a href="#home" class="font-medium py-2 hover:text-primary transition">Beranda</a>
+                <a href="#fitur" class="font-medium py-2 hover:text-primary transition">Fitur</a>
+                <a href="#dashboard" class="font-medium py-2 hover:text-primary transition">Main Sekarang</a>
+                <a href="#panduan" class="font-medium py-2 hover:text-primary transition">Panduan</a
